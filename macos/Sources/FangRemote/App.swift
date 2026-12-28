@@ -1,7 +1,6 @@
 import AppKit
 import Carbon
 import Network
-import ServiceManagement
 
 @main
 @MainActor
@@ -16,6 +15,7 @@ enum FangRemoteApp {
         if CommandLine.arguments.count == 1 {
             FangRemoteCLI.activateExistingIfRunning()
         }
+        PlatformStatusCache.shared.invalidate()
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -81,8 +81,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         Self.installMainMenu(on: NSApp)
         #if !FANGREMOTE_RELEASE_APP || FANGREMOTE_UI_TEST
         let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
+        let serverPort: UInt16 = uiTestMode ? 0 : TSAccess.localPort
+        let localKeyURL: URL? = uiTestMode ? nil : LocalKeyStore.defaultURL
         #else
-        let uiTestMode = false
+        let serverPort: UInt16 = TSAccess.localPort
+        let localKeyURL: URL? = LocalKeyStore.defaultURL
         #endif
         let headlessLaunch = CommandLine.arguments.contains("--headless")
         let loginLaunch = headlessLaunch || NSAppleEventManager.shared().currentAppleEvent?
@@ -94,28 +97,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.delegate = self
         statusItem.menu = menu
 
-        let defaults = UserDefaults.standard
-        if !uiTestMode && !defaults.bool(forKey: "ConfiguredLoginItem") {
-            let loginItem = SMAppService.mainApp
-            do {
-                if loginItem.status != .enabled && loginItem.status != .requiresApproval {
-                    try loginItem.register()
-                }
-                defaults.set(true, forKey: "ConfiguredLoginItem")
-            } catch {
-                NSLog("FangRemote login item: %@", error.localizedDescription)
-            }
-            PlatformStatusCache.shared.invalidate()
-        }
-
         // Waits for Accessibility without prompting at launch; the menu toggle prompts.
+        #if !FANGREMOTE_RELEASE_APP || FANGREMOTE_UI_TEST
         if !uiTestMode { ChordForwarder.start() }
+        #else
+        ChordForwarder.start()
+        #endif
 
         let resources = Bundle.main.resourceURL!.appendingPathComponent("Web")
         let transfer = host.transfer
         server = HostHTTPServer(
             webRoot: resources,
-            port: uiTestMode ? 0 : TSAccess.localPort,
+            port: serverPort,
             handler: { [host] request in
                 await host.handle(request)
             },
@@ -137,7 +130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     return (entry.url, entry.name)
                 }
             },
-            localKeyURL: uiTestMode ? nil : LocalKeyStore.defaultURL
+            localKeyURL: localKeyURL
         )
         host.onDirectConfigChanged = { [server] config, done in
             guard let server else { done(nil); return }
@@ -157,10 +150,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 NSLog("FangRemote HTTP: %@", error.localizedDescription)
             }
         }
-        if !loginLaunch { showMainWindow(refreshPeers: false) }
+        let presentation = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let status = await PlatformStatusCache.shared.snapshot()
+            if !loginLaunch { self.showMainWindow(refreshPeers: false, initialStatus: status) }
+            #if !FANGREMOTE_RELEASE_APP || FANGREMOTE_UI_TEST
+            if uiTestMode { return }
+            #endif
+            LoginItemService.configureIfNeeded { [weak self] in
+                self?.mainWindow?.model.refreshLocal()
+            }
+        }
         #if !FANGREMOTE_RELEASE_APP || FANGREMOTE_UI_TEST
         if uiTestMode {
             Task { @MainActor [weak self] in
+                await presentation.value
                 guard let self else { return }
                 do { try await self.server.waitUntilListening() }
                 catch {
@@ -177,6 +181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         #endif
         Task { [weak self] in
+            await presentation.value
             guard let self else { return }
             do {
                 try await self.server.waitUntilListening()
@@ -248,13 +253,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         #if !FANGREMOTE_RELEASE_APP || FANGREMOTE_UI_TEST
-        let uiTestMode = UITestHarness.isEnabled(CommandLine.arguments)
-        #else
-        let uiTestMode = false
-        #endif
-        if !uiTestMode, let server {
+        if !UITestHarness.isEnabled(CommandLine.arguments), let server {
             LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
         }
+        #else
+        if let server {
+            LocalKeyStore.remove(at: LocalKeyStore.defaultURL, matching: server.localKey)
+        }
+        #endif
         tailnetRecovery.stop()
         menuDiscoveryGen &+= 1
         pathMonitor?.cancel()
@@ -392,7 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         forwardItem.state = ChordForwarder.isEnabled ? .on : .off
         menu.addItem(forwardItem)
         menu.addItem(.separator())
-        menu.addItem(withTitle: AppLanguage.t("menu.quit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: AppLanguage.t("menu.trayQuit"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
     }
 
     @objc private func checkForUpdates() {
@@ -673,11 +679,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         showMainWindow(refreshPeers: true)
     }
 
-    func showMainWindow(refreshPeers: Bool) {
+    func showMainWindow(refreshPeers: Bool, initialStatus: PlatformStatusCache.Snapshot? = nil) {
         if mainWindow == nil {
             let model = HubViewModel(
                 host: host,
                 updater: updater,
+                initialStatus: initialStatus,
                 onSyncTailnet: { [weak self] done in
                     Task {
                         await self?.syncTailnetStatus()

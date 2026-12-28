@@ -1,3 +1,4 @@
+#include "cli/tr_cli.h"
 #include "tr_capture.h"
 #include "tr_encoder.h"
 #include "host/tr_host.h"
@@ -64,26 +65,38 @@ static void print_help(void) {
     printf(
         "FangRemote %s (Linux / Omarchy native host)\n\n"
         "Usage:\n"
-        "  fangremote                  Open the native Wayland Hub UI (or 'up' when headless)\n"
-        "  fangremote panel [options]  Open the native Wayland / Omarchy Hub UI\n"
-        "  fangremote up [options]     Start the FangRemote host server\n"
-        "  fangremote status           Show Tailscale, display, encoder, and Omarchy status\n"
-        "  fangremote --version, -v    Print version\n"
-        "  fangremote --help, -h       Show this help\n\n"
+        "  fangremote                         Open the native Wayland Hub UI (or 'up' when headless)\n"
+        "  fangremote start                   Start fangremote-host.service and wait until ready\n"
+        "  fangremote stop                    Stop the running FangRemote host\n"
+        "  fangremote status                  Show host status, URL, displays, and diagnostics\n"
+        "  fangremote direct on [--port N]    Enable Direct Network (LAN / VPN) listener\n"
+        "  fangremote direct off              Disable Direct Network listener\n"
+        "  fangremote direct rotate-token     Generate a new Direct Network access token\n"
+        "  fangremote direct port <N>         Set Direct Network listener port\n"
+        "  fangremote direct status           Show Direct Network status and share URLs\n"
+        "  fangremote direct token            Print the Direct Network access token\n"
+        "  fangremote update [--check]        Check for updates and install if available\n"
+        "  fangremote wake <peer|mac> [--broadcast <ip>]\n"
+        "                                     Send Wake-on-LAN packet to an offline peer or MAC\n"
+        "  fangremote panel [options]         Open the native Wayland / Omarchy Hub UI\n"
+        "  fangremote up [options]            Run the FangRemote host server in the foreground\n"
+        "  fangremote --version, -v           Print version\n"
+        "  fangremote --help, -h              Show this help\n\n"
         "Options for 'panel':\n"
-        "  --port <N>                  Local host HTTP port to query (default: 7442)\n"
-        "  --theme <colors.toml>       Override Omarchy theme palette file\n"
-        "  --render-preview <out.png>  Render headless 2x HiDPI PNG screenshot and exit\n"
-        "  --scale <1..4>              Scale factor for --render-preview (default: 2)\n\n"
+        "  --port <N>                         Local host HTTP port to query (default: 7442)\n"
+        "  --theme <colors.toml>              Override Omarchy theme palette file\n"
+        "  --render-preview <out.png>         Render headless 2x HiDPI PNG screenshot and exit\n"
+        "  --scale <1..4>                     Scale factor for --render-preview (default: 2)\n\n"
         "Options for 'up':\n"
-        "  --port <N>                  Local HTTP listen port (default: 7442)\n"
-        "  --https-port <N>            Tailscale Serve HTTPS port (default: 7443)\n"
-        "  --web-dir <DIR>             Path to web/ static assets\n"
-        "  --headless                  Create a headless Hyprland output if no display exists\n"
-        "  --direct                    Direct Network mode (0.0.0.0 + session token auth)\n"
-        "  --token <TOKEN>             Custom token for --direct mode\n"
-        "  --no-serve                  Do not run 'tailscale serve --bg'\n"
-        "  --allow-local               Allow WebRTC offers from 127.0.0.1 (testing)\n",
+        "  --port <N>                         Local HTTP listen port (default: 7442)\n"
+        "  --https-port <N>                   Tailscale Serve HTTPS port (default: 7443)\n"
+        "  --web-dir <DIR>                    Path to web/ static assets\n"
+        "  --headless                         Create a headless Hyprland output if no display exists\n"
+        "  --direct                           Direct Network mode (0.0.0.0 + session token auth)\n"
+        "  --token <TOKEN>                    Custom token for --direct mode\n"
+        "  --no-serve                         Do not run 'tailscale serve --bg'\n"
+        "  --allow-local                      Allow WebRTC offers from 127.0.0.1 (testing)\n\n"
+        "Troubleshooting & agent guide: https://tailremote.com/SKILL.md\n",
         FANGREMOTE_VERSION);
 }
 
@@ -663,12 +676,27 @@ int main(int argc, char **argv) {
         printf("fangremote %s (%s)\n", FANGREMOTE_VERSION, detect_platform_tag(NULL));
         return 0;
     }
-    if (strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
+    if (strcmp(argv[1], "help") == 0 || strcmp(argv[1], "--help") == 0 || strcmp(argv[1], "-h") == 0) {
         print_help();
         return 0;
     }
+    if (strcmp(argv[1], "start") == 0) {
+        return tr_cli_cmd_start(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "stop") == 0) {
+        return tr_cli_cmd_stop(argc - 2, argv + 2);
+    }
     if (strcmp(argv[1], "status") == 0) {
         return cmd_status(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "direct") == 0) {
+        return tr_cli_cmd_direct(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "update") == 0) {
+        return tr_cli_cmd_update(argc - 2, argv + 2);
+    }
+    if (strcmp(argv[1], "wake") == 0) {
+        return tr_cli_cmd_wake(argc - 2, argv + 2);
     }
     if (strcmp(argv[1], "panel") == 0) {
         return cmd_panel(argc - 2, argv + 2);
@@ -679,7 +707,7 @@ int main(int argc, char **argv) {
     if (strcmp(argv[1], "up") == 0) {
         return cmd_up(argc - 2, argv + 2);
     }
-    fprintf(stderr, "Unknown command: %s\n\n", argv[1]);
+    fprintf(stderr, "Error: Unknown command: %s\n\n", argv[1]);
     print_help();
-    return 1;
+    return 2;
 }
