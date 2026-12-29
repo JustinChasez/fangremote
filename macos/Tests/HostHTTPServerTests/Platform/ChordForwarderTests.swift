@@ -10,7 +10,12 @@ final class ChordForwarderTests: XCTestCase {
         XCTAssertTrue(ChordForwarder.isViewerChord(keyCode: 48, flags: [.maskCommand, .maskShift],
             frontmostBundleID: "com.apple.Safari", windowTitle: " home · Display 1 · FangRemote "))
 
+        XCTAssertTrue(ChordForwarder.isViewerChord(keyCode: 49, flags: [.maskCommand],
+            frontmostBundleID: "com.microsoft.edgemac", windowTitle: "mini · FangRemote")) // ⌘Space
+
         // Everything else stays local.
+        XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 49, flags: [],
+            frontmostBundleID: "com.microsoft.edgemac", windowTitle: "mini · FangRemote")) // plain Space
         XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 40, flags: [.maskCommand],
             frontmostBundleID: "com.google.Chrome", windowTitle: "work-pc · FangRemote")) // ⌘K, not Tab
         XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 48, flags: [],
@@ -21,6 +26,11 @@ final class ChordForwarderTests: XCTestCase {
             frontmostBundleID: "com.apple.Terminal", windowTitle: "work-pc · FangRemote")) // not a known browser
         XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 48, flags: [.maskCommand],
             frontmostBundleID: "com.google.Chrome", windowTitle: "Some Other App")) // not a viewer window
+        XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 48, flags: [.maskCommand],
+            frontmostBundleID: "com.microsoft.edgemac",
+            windowTitle: "GitHub - JustinChasez/fangremote - Microsoft Edge")) // page that only mentions the name
+        XCTAssertTrue(ChordForwarder.isViewerChord(keyCode: 48, flags: [.maskCommand],
+            frontmostBundleID: "com.microsoft.edgemac", windowTitle: "mini · FangRemote - Personal - Microsoft Edge"))
         XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 48, flags: [.maskCommand],
             frontmostBundleID: nil, windowTitle: "work-pc · FangRemote"))
         XCTAssertFalse(ChordForwarder.isViewerChord(keyCode: 48, flags: [.maskCommand],

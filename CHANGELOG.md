@@ -8,11 +8,13 @@ Each release section is the single source of truth for GitHub Release notes (ext
 > Native apps for iPad, Android, Desktop & Steam Deck: [tailremote.com/apps](https://tailremote.com/apps/) (feedback: [#179](https://github.com/LewisOrton/tailremote/issues/179)).
 
 ### Highlights
+- **Forward ⌘Space to the remote device (macOS client)**: ⌘Space in a viewer window now opens Spotlight or the launcher on the remote Mac instead of the local one.
 - **Automatic HDR10 in Maxxing mode**: HDR10 is now negotiated automatically when both host display and viewer browser support HEVC Main10, with a live `H.265 HDR` indicator in the Stats HUD (removing the manual HDR toggle).
 - **Smoother LAN audio and lower input latency**: Bounded LAN video keyframe bursts so Opus audio stays uninterrupted alongside 4K video, improved SCTP latency, and improved Windows timer precision.
 - **Cleaner controls**: Removed the Wake-on-LAN device list from the web stream settings panel, simplified desktop panel wake status to `Waking up...`, allowed dragging the Linux panel window from any empty background area, and kept the Diagnostics panel open when clicking the remote screen.
 
 ### Fixes
+- **Local ⌘Tab in browsers (macOS client)**: ⌘Tab is now forwarded only from real viewer windows, not from any browser page with "fangremote" in its title.
 - **Windows Intel QSV hardware encoding**: Fixed async Media Foundation stream-change handling so Intel QSV hardware H.264 encoders no longer fail startup negotiation and fall back to software encoding (#377).
 - **iPhone paste reliability**: Read plain text directly from clipboard items before falling back so dismissing the iOS paste prompt reliably syncs text to the remote host (#376).
 - **Linux Wayland focus stealing**: Only poll the Wayland clipboard when shared data-control is available so active sessions no longer steal window focus on GNOME and KDE (#365).

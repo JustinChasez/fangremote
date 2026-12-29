@@ -193,7 +193,7 @@ extension AppLanguage {
         {n}m ago
         {n}h ago
         {n}d ago
-        Forward ⌘Tab to Remote Device
+        Forward ⌘Tab and ⌘Space to Remote Device
         """),
         ("zh-Hans", """
         FangRemote · 仅本地

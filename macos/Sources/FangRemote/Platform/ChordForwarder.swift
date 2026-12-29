@@ -2,38 +2,37 @@ import AppKit
 import ApplicationServices
 import CoreGraphics
 
-// Forwards local ⌘Tab / ⌘⇧Tab to the remote machine while a FangRemote viewer window is
-// frontmost. A session event tap swallows the chord so the local app switcher never engages,
-// then reposts it straight to the browser process: postToPid bypasses both the switcher and
+// Forwards local ⌘Tab / ⌘⇧Tab and ⌘Space to the remote machine while a FangRemote viewer window is
+// frontmost. A session event tap swallows the chord so the local app switcher or launcher never engages,
+// then reposts it straight to the viewer's process: postToPid bypasses both the switcher and
 // this tap (verified empirically on Darwin 27), so a repost loop is impossible. Every other
 // event passes through untouched.
 
 private var frChordTap: CFMachPort?
 private var frChordTapSource: CFRunLoopSource?
-private var frChordSwallowedTabDown = false
+private var frChordSwallowedDowns = Set<Int64>()
 
 private let frChordTapCallback: CGEventTapCallBack = { _, type, event, _ in
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         NSLog("FangRemote chord forwarder: tap disabled by system, re-enabling")
-        frChordSwallowedTabDown = false
+        frChordSwallowedDowns.removeAll()
         if let tap = frChordTap { CGEvent.tapEnable(tap: tap, enable: true) }
         return Unmanaged.passUnretained(event)
     }
     if type == .keyDown {
         let code = event.getIntegerValueField(.keyboardEventKeycode)
         let flags = event.flags
-        if code == ChordForwarder.tabKeyCode, flags.contains(.maskCommand),
-           let target = ChordForwarder.focusedViewerTarget(),
-           ChordForwarder.isViewerChord(keyCode: code, flags: flags,
-                                        frontmostBundleID: target.bundleID,
-                                        windowTitle: target.title) {
-            frChordSwallowedTabDown = true
+        if ChordForwarder.forwardedKeyCodes.contains(code), flags.contains(.maskCommand),
+           let pid = ChordForwarder.viewerPID(keyCode: code, flags: flags) {
+            frChordSwallowedDowns.insert(code)
+            // Holding ⌘Tab cycles apps, but a repeating ⌘Space would flicker the remote launcher.
+            if code == ChordForwarder.spaceKeyCode, event.getIntegerValueField(.keyboardEventAutorepeat) != 0 { return nil }
             // Repost the chord to the browser process; the viewer page forwards keys it
             // receives like any other (web/input.js hardwareKey), on to the remote host.
             for down in [true, false] {
                 if let repost = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(clamping: code), keyDown: down) {
                     repost.flags = flags
-                    repost.postToPid(target.pid)
+                    repost.postToPid(pid)
                 }
             }
             return nil // swallow: the local switcher must never see the chord
@@ -42,8 +41,7 @@ private let frChordTapCallback: CGEventTapCallBack = { _, type, event, _ in
     }
     if type == .keyUp {
         let code = event.getIntegerValueField(.keyboardEventKeycode)
-        if code == ChordForwarder.tabKeyCode, frChordSwallowedTabDown {
-            frChordSwallowedTabDown = false
+        if frChordSwallowedDowns.remove(code) != nil {
             return nil // matching key-up belongs to the reposted pair, not the local app
         }
     }
@@ -53,9 +51,11 @@ private let frChordTapCallback: CGEventTapCallBack = { _, type, event, _ in
 enum ChordForwarder {
     static let enabledKey = "FangRemote.forwardCmdTab"
     static let tabKeyCode: Int64 = 48
+    static let spaceKeyCode: Int64 = 49
+    static let forwardedKeyCodes: Set<Int64> = [tabKeyCode, spaceKeyCode]
 
     // Defaults to on: forwarding is the point of the feature, and the viewer-window gate
-    // keeps local ⌘Tab working everywhere else.
+    // keeps the local shortcuts working everywhere else.
     static var isEnabled: Bool {
         get { UserDefaults.standard.object(forKey: enabledKey) == nil || UserDefaults.standard.bool(forKey: enabledKey) }
         set { UserDefaults.standard.set(newValue, forKey: enabledKey) }
@@ -64,11 +64,21 @@ enum ChordForwarder {
     // Pure gate predicate — unit-tested without a live tap.
     static func isViewerChord(keyCode: Int64, flags: CGEventFlags,
                               frontmostBundleID: String?, windowTitle: String?) -> Bool {
-        guard keyCode == tabKeyCode, flags.contains(.maskCommand) else { return false }
+        guard forwardedKeyCodes.contains(keyCode), flags.contains(.maskCommand) else { return false }
         guard let bid = frontmostBundleID else { return false }
         guard bid == "com.apple.Safari" || AppDelegate.isRecognizedChromiumAppModeBundleID(bid) else { return false }
         guard let title = windowTitle?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() else { return false }
-        return title.contains("fangremote")
+        // Viewer titles are "<host> · FangRemote" (web/app.js); browsers may append their own name.
+        // A bare "fangremote" also matches ordinary pages, such as the GitHub repo.
+        return title.contains(" \u{00B7} fangremote")
+    }
+
+    // Browser process to forward the chord to, if it is showing a viewer.
+    static func viewerPID(keyCode: Int64, flags: CGEventFlags) -> pid_t? {
+        guard let target = focusedViewerTarget(),
+              isViewerChord(keyCode: keyCode, flags: flags,
+                            frontmostBundleID: target.bundleID, windowTitle: target.title) else { return nil }
+        return target.pid
     }
 
     // Frontmost app + its focused window title. Bundle filtering lives in isViewerChord.
@@ -76,9 +86,12 @@ enum ChordForwarder {
         guard let app = NSWorkspace.shared.frontmostApplication,
               let bid = app.bundleIdentifier else { return nil }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
+        // The tap holds the key until this returns, so a busy browser must not stall the local shortcut.
+        AXUIElementSetMessagingTimeout(axApp, 0.25)
         var windowRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &windowRef) == .success,
               let window = windowRef else { return nil }
+        AXUIElementSetMessagingTimeout(window as! AXUIElement, 0.25)
         var titleRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window as! AXUIElement, kAXTitleAttribute as CFString, &titleRef) == .success,
               let title = titleRef as? String else { return nil }
@@ -107,7 +120,7 @@ enum ChordForwarder {
             NSLog("FangRemote chord forwarder: event tap creation failed")
             return
         }
-        NSLog("FangRemote chord forwarder: capturing Cmd+Tab")
+        NSLog("FangRemote chord forwarder: capturing Cmd+Tab and Cmd+Space")
         frChordTap = tap
         let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
         frChordTapSource = source
@@ -124,6 +137,6 @@ enum ChordForwarder {
         }
         frChordTapSource = nil
         frChordTap = nil
-        frChordSwallowedTabDown = false
+        frChordSwallowedDowns.removeAll()
     }
 }
