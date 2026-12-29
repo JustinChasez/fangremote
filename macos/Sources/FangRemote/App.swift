@@ -715,84 +715,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private static func makeStatusBarIcon() -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: true) { _ in
             guard let ctx = NSGraphicsContext.current?.cgContext else { return false }
-            NSColor.black.setFill()
-            NSColor.black.setStroke()
-            // Map official FangRemote icon geometry (combined bbox x:245.2..799, y:294.4..785)
-            // cleanly into an 18x18pt monochrome menu bar template icon.
-            let scale: CGFloat = 16.0 / 554.0
-            let tx: CGFloat = 1.0 - 245.2 * scale
-            let ty: CGFloat = (18.0 - 491.0 * scale) * 0.5 - 294.4 * scale
-
-            // Open screen bezel
-            ctx.saveGState()
-            ctx.translateBy(x: tx, y: ty)
-            ctx.scaleBy(x: scale, y: scale)
-            ctx.translateBy(x: 40.96, y: 39.56)
-            ctx.scaleBy(x: 0.92, y: 0.92)
-            let bezel = CGMutablePath()
-            bezel.move(to: CGPoint(x: 326, y: 277))
-            bezel.addLine(to: CGPoint(x: 698, y: 277))
-            bezel.addCurve(to: CGPoint(x: 802, y: 380), control1: CGPoint(x: 766, y: 277), control2: CGPoint(x: 802, y: 312))
-            bezel.addLine(to: CGPoint(x: 802, y: 564.2))
-            bezel.addCurve(to: CGPoint(x: 777, y: 589.14), control1: CGPoint(x: 802, y: 582.8), control2: CGPoint(x: 792.2, y: 594.6))
-            bezel.addCurve(to: CGPoint(x: 754, y: 562.2), control1: CGPoint(x: 761.7, y: 583.65), control2: CGPoint(x: 754, y: 578.8))
-            bezel.addLine(to: CGPoint(x: 754, y: 382))
-            bezel.addCurve(to: CGPoint(x: 697, y: 325), control1: CGPoint(x: 754, y: 347), control2: CGPoint(x: 733, y: 325))
-            bezel.addLine(to: CGPoint(x: 327, y: 325))
-            bezel.addCurve(to: CGPoint(x: 270, y: 382), control1: CGPoint(x: 291, y: 325), control2: CGPoint(x: 270, y: 347))
-            bezel.addLine(to: CGPoint(x: 270, y: 607))
-            bezel.addCurve(to: CGPoint(x: 327, y: 664), control1: CGPoint(x: 270, y: 642), control2: CGPoint(x: 291, y: 664))
-            bezel.addLine(to: CGPoint(x: 534.8, y: 664))
-            bezel.addCurve(to: CGPoint(x: 557.6, y: 687), control1: CGPoint(x: 547.5, y: 664), control2: CGPoint(x: 553.4, y: 671.9))
-            bezel.addCurve(to: CGPoint(x: 536.6, y: 712), control1: CGPoint(x: 561.7, y: 701.75), control2: CGPoint(x: 552.7, y: 712))
-            bezel.addLine(to: CGPoint(x: 326, y: 712))
-            bezel.addCurve(to: CGPoint(x: 222, y: 607), control1: CGPoint(x: 255, y: 712), control2: CGPoint(x: 222, y: 678))
-            bezel.addLine(to: CGPoint(x: 222, y: 382))
-            bezel.addCurve(to: CGPoint(x: 326, y: 277), control1: CGPoint(x: 222, y: 312), control2: CGPoint(x: 256, y: 277))
-            bezel.closeSubpath()
-            ctx.addPath(bezel)
-            ctx.fillPath()
-
-            // Minimalist smiling face inside screen
-            ctx.setLineCap(.round)
-            let eyes = CGMutablePath()
-            eyes.move(to: CGPoint(x: 374, y: 474))
-            eyes.addLine(to: CGPoint(x: 374, y: 482))
-            eyes.move(to: CGPoint(x: 634, y: 474))
-            eyes.addLine(to: CGPoint(x: 634, y: 482))
-            ctx.setLineWidth(38)
-            ctx.addPath(eyes)
-            ctx.strokePath()
-
-            let smile = CGMutablePath()
-            smile.move(to: CGPoint(x: 468, y: 506))
-            smile.addQuadCurve(to: CGPoint(x: 540, y: 506), control: CGPoint(x: 504, y: 548))
-            ctx.setLineWidth(28)
-            ctx.addPath(smile)
-            ctx.strokePath()
-            ctx.restoreGState()
-
-            // Angled pointer
-            ctx.saveGState()
-            ctx.translateBy(x: tx, y: ty)
-            ctx.scaleBy(x: scale, y: scale)
-            ctx.translateBy(x: 10, y: 9)
-            let pointer = CGMutablePath()
-            pointer.move(to: CGPoint(x: 566, y: 580))
-            pointer.addCurve(to: CGPoint(x: 588, y: 559), control1: CGPoint(x: 559, y: 559), control2: CGPoint(x: 569, y: 552))
-            pointer.addLine(to: CGPoint(x: 772, y: 625))
-            pointer.addCurve(to: CGPoint(x: 772, y: 656), control1: CGPoint(x: 793, y: 632), control2: CGPoint(x: 789, y: 652))
-            pointer.addLine(to: CGPoint(x: 723, y: 669))
-            pointer.addLine(to: CGPoint(x: 766, y: 718))
-            pointer.addCurve(to: CGPoint(x: 762, y: 766), control1: CGPoint(x: 781, y: 735), control2: CGPoint(x: 779, y: 753))
-            pointer.addCurve(to: CGPoint(x: 715, y: 763), control1: CGPoint(x: 747, y: 778), control2: CGPoint(x: 726, y: 776))
-            pointer.addLine(to: CGPoint(x: 666, y: 706))
-            pointer.addLine(to: CGPoint(x: 642, y: 747))
-            pointer.addCurve(to: CGPoint(x: 612, y: 745), control1: CGPoint(x: 633, y: 763), control2: CGPoint(x: 617, y: 761))
-            pointer.closeSubpath()
-            ctx.addPath(pointer)
-            ctx.fillPath()
-            ctx.restoreGState()
+            // Bat silhouette from the app icon on a 100-unit grid, drawn as two mirrored halves.
+            ctx.scaleBy(x: 0.18, y: 0.18)
+            let half = CGMutablePath()
+            half.move(to: CGPoint(x: 50, y: 32))
+            half.addLine(to: CGPoint(x: 43, y: 32))
+            half.addLine(to: CGPoint(x: 34, y: 14))
+            half.addLine(to: CGPoint(x: 31, y: 42))
+            half.addQuadCurve(to: CGPoint(x: 2, y: 24), control: CGPoint(x: 22, y: 26))
+            half.addQuadCurve(to: CGPoint(x: 6, y: 72), control: CGPoint(x: -1, y: 50))
+            half.addQuadCurve(to: CGPoint(x: 27, y: 72), control: CGPoint(x: 17, y: 54))
+            half.addQuadCurve(to: CGPoint(x: 50, y: 88), control: CGPoint(x: 41, y: 66))
+            half.closeSubpath()
+            let eye = CGMutablePath()
+            eye.addLines(between: [CGPoint(x: 36, y: 42), CGPoint(x: 47, y: 51), CGPoint(x: 39, y: 52)])
+            eye.closeSubpath()
+            ctx.setFillColor(.black)
+            // Covers the antialiased seam where the halves meet.
+            ctx.fill(CGRect(x: 48.5, y: 32, width: 3, height: 52))
+            for mirrored in [false, true] {
+                ctx.saveGState()
+                if mirrored {
+                    ctx.translateBy(x: 100, y: 0)
+                    ctx.scaleBy(x: -1, y: 1)
+                }
+                ctx.addPath(half)
+                ctx.fillPath()
+                ctx.setBlendMode(.clear)
+                ctx.addPath(eye)
+                ctx.fillPath()
+                ctx.restoreGState()
+            }
             return true
         }
         image.isTemplate = true
