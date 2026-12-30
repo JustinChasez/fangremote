@@ -163,8 +163,10 @@ final class MainWindowController: NSObject {
         pollTimer = nil
         peerTimer?.invalidate()
         peerTimer = nil
-        let closingWindow = notification.object as? NSWindow ?? window
-        // Hide Dock icon again once closed.
+        Self.hideDockIconIfNoWindows(closing: notification.object as? NSWindow ?? window)
+    }
+
+    static func hideDockIconIfNoWindows(closing closingWindow: NSWindow?) {
         DispatchQueue.main.async {
             let hasVisibleMainWindow = NSApp.windows.contains {
                 $0 !== closingWindow && $0.isVisible && $0.canBecomeMain && !($0 is NSPanel)

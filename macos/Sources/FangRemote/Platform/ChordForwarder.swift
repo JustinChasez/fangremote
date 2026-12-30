@@ -73,8 +73,11 @@ enum ChordForwarder {
         return title.contains(" \u{00B7} fangremote")
     }
 
-    // Browser process to forward the chord to, if it is showing a viewer.
+    // Process to forward the chord to: this app if its own viewer window has focus, else a browser viewer.
     static func viewerPID(keyCode: Int64, flags: CGEventFlags) -> pid_t? {
+        // The tap runs on the main run loop.
+        let (active, viewerFocused) = MainActor.assumeIsolated { (NSApp.isActive, NSApp.keyWindow is ViewerWindow) }
+        if active { return viewerFocused ? getpid() : nil }
         guard let target = focusedViewerTarget(),
               isViewerChord(keyCode: keyCode, flags: flags,
                             frontmostBundleID: target.bundleID, windowTitle: target.title) else { return nil }
